@@ -126,3 +126,5 @@ summary { padding-block: 12px; box-sizing: border-box; }
 @media (max-width: 730px) {
   .wrap { width: calc(100% - 32px); }
 }
+
+body > footer { padding-bottom: 36px; }

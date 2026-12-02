@@ -1,8 +1,14 @@
-FROM nginx:stable-alpine
+FROM python:3.12-slim
 
-COPY --chmod=644 nginx.conf /etc/nginx/conf.d/default.conf
-COPY --chmod=644 index.html styles.css app.js config.js sw.js manifest.webmanifest /usr/share/nginx/html/
-COPY --chmod=644 icons/app-192.png icons/app-512.png /usr/share/nginx/html/icons/
-RUN chmod 755 /usr/share/nginx/html/icons
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+COPY requirements.txt .
+RUN python -m pip install --no-cache-dir -r requirements.txt
+
+COPY index.html styles.css app.js config.js sw.js manifest.webmanifest ./
+COPY icons/ ./icons/
+COPY painel/ ./painel/
 
 EXPOSE 80
+CMD ["python", "-m", "uvicorn", "painel.app:app", "--host", "0.0.0.0", "--port", "80"]

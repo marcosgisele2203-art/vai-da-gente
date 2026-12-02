@@ -1,3 +1,8 @@
 .git
 docs/
 README.md
+**/__pycache__/
+.venv/
+tests/
+.env*
+*.sqlite3*

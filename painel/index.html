@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Painel | Vai da Gente</title>
+  <link rel="icon" href="/icons/app-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/painel/painel.css">
+  <script defer src="/painel/painel.js"></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i class="arrow"></i></span> Vai da Gente</a>
+    <button class="secondary" type="button" id="logout" hidden>Sair</button>
+  </header>
+  <main class="wrap workspace">
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="login" class="panel login" hidden>
+      <h1>Entrar no painel</h1>
+      <form id="login-form">
+        <label>Usuário<input name="username" autocomplete="username" required maxlength="80"></label>
+        <label>Senha<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label>Código de autenticação <span class="hint">(administrador)</span>
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+        </label>
+        <button class="primary">Entrar</button>
+      </form>
+    </section>
+    <section id="change" class="panel login" hidden>
+      <h1>Trocar senha</h1>
+      <form id="change-form">
+        <label>Senha atual<input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label>Nova senha <span class="hint">(mínimo de 12 caracteres)</span>
+          <input name="new" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+        </label>
+        <button class="primary">Salvar nova senha</button>
+      </form>
+      <button class="secondary" type="button" id="back" hidden>Voltar</button>
+    </section>
+    <div id="dashboard" hidden>
+      <section class="summary-panel">
+        <div><p class="eyebrow">MIRANDA · MS</p><h1 id="screen-title"></h1><p id="greeting"></p></div>
+        <dl class="metrics" id="metrics"></dl>
+      </section>
+      <nav id="tabs" aria-label="Seções do painel" class="tabs"></nav>
+      <section class="panel section" id="trips">
+        <h2>Viagens</h2>
+        <details class="create" id="trip-create" hidden>
+          <summary>Atribuir viagem</summary>
+          <form id="trip-form">
+            <label>Motorista<select name="driver_id" id="driver-choice" required></select></label>
+            <label>Saída<input name="origin" required minlength="2" maxlength="200"></label>
+            <label>Destino<input name="destination" required minlength="2" maxlength="200"></label>
+            <label>Horário em Miranda <span class="hint">(opcional)</span><input name="scheduled_at" type="datetime-local"></label>
+            <label>Referência ou observações <span class="hint">(opcional)</span><textarea name="notes" rows="2" maxlength="500"></textarea></label>
+            <button class="primary">Reservar crédito e atribuir</button>
+          </form>
+        </details>
+        <div class="records" id="trip-list"></div>
+      </section>
+      <section class="panel section" id="drivers" hidden>
+        <h2>Motoristas</h2>
+        <details class="create">
+          <summary>Cadastrar motorista</summary>
+          <form id="driver-form">
+            <label>Nome<input name="name" required minlength="2" maxlength="80"></label>
+            <label>Usuário<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._@\-]{2,79}" maxlength="80"></label>
+            <label>Veículo<select name="vehicle"><option>Carro</option><option>Moto</option></select></label>
+            <label>Senha temporária <span class="hint">(mínimo de 12 caracteres)</span>
+              <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+            </label>
+            <button class="primary">Cadastrar motorista</button>
+          </form>
+        </details>
+        <div class="records" id="driver-list"></div>
+      </section>
+      <section class="panel section" id="shop">
+        <h2>Loja de créditos</h2>
+        <p class="hint" id="shop-note"></p>
+        <details class="create" id="package-create" hidden>
+          <summary>Cadastrar pacote</summary>
+          <form id="package-form">
+            <label>Nome do pacote<input name="name" required minlength="2" maxlength="80"></label>
+            <label>Créditos<input name="credits" type="number" required min="1" max="1000"></label>
+            <label>Preço em reais<input name="price" required inputmode="decimal" placeholder="Ex. 10,00"></label>
+            <button class="primary">Cadastrar pacote</button>
+          </form>
+        </details>
+        <div class="records" id="package-list"></div>
+      </section>
+      <section class="panel section" id="purchases">
+        <h2>Compras</h2>
+        <div class="records" id="purchase-list"></div>
+      </section>
+      <section class="panel section" id="statement" hidden>
+        <h2>Extrato de créditos</h2>
+        <div class="records" id="entry-list"></div>
+      </section>
+      <button class="secondary" type="button" id="open-change">Trocar senha</button>
+    </div>
+  </main>
+</body>
+</html>
