@@ -117,6 +117,7 @@ form.addEventListener("submit", (event) => {
   }
   lines.push("", "Podem informar o valor e a disponibilidade?");
   message.value = lines.join("\n");
+  message.rows = Math.min(lines.length + 2, 17);
   if (hasContact) send.href = whatsappLink(message.value);
   syncConnection();
   copyStatus.textContent = "";
