@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142d25">
+  <meta name="description" content="Peça uma corrida de carro ou moto e combine a ida e a volta pelo WhatsApp.">
+  <title>Vai da Gente — Corridas de carro e moto</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/app-192.png">
+  <link rel="icon" type="image/png" href="icons/app-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i class="arrow"></i></span> Vai da Gente</a>
+    <a class="about-link" href="#como-funciona">Como funciona</a>
+  </header>
+
+  <main class="wrap">
+    <div class="layout">
+      <section class="intro" aria-labelledby="title">
+        <div class="intro-copy">
+          <p class="eyebrow">MOBILIDADE LOCAL</p>
+          <h1 id="title">Sua cidade,<br> <em>seu caminho.</em></h1>
+          <p>De carro ou de moto, peça uma corrida na hora ou agende a ida e a volta pelo WhatsApp.</p>
+        </div>
+        <div class="map" aria-hidden="true">
+          <div class="map-grid"></div>
+          <div class="route"><i></i><b><span class="arrow"></span></b></div>
+          <span class="map-label from">Bairro</span>
+          <span class="map-label to">Centro</span>
+        </div>
+      </section>
+
+      <section class="booking" aria-labelledby="booking-title">
+        <h2 id="booking-title">Pedir uma corrida</h2>
+        <form id="ride">
+          <fieldset>
+            <legend>Escolha o veículo</legend>
+            <div class="choices">
+              <label><input type="radio" name="vehicle" value="Carro" checked><span>Carro</span></label>
+              <label><input type="radio" name="vehicle" value="Moto"><span>Moto</span></label>
+            </div>
+          </fieldset>
+          <details id="ride-details">
+            <summary>Passageiros e bagagem</summary>
+            <fieldset class="details" id="car-options">
+              <label for="passengers">Passageiros na ida</label>
+              <input type="number" id="passengers" name="passengers" min="1" max="4" value="1" required>
+              <label for="luggage">Bagagem na ida <small>(opcional)</small></label>
+              <input id="luggage" name="luggage" maxlength="120" placeholder="Ex. Duas sacolas de compras">
+            </fieldset>
+          </details>
+          <div class="route-fields">
+            <label for="origin">De onde você sai?</label>
+            <input required id="origin" name="origin" maxlength="160" placeholder="Ex. Praça da Matriz">
+            <label for="destination">Para onde você vai?</label>
+            <input required id="destination" name="destination" maxlength="160" placeholder="Ex. Mercado Central">
+            <label for="reference">Ponto de referência <small>(opcional)</small></label>
+            <input id="reference" name="reference" maxlength="160" placeholder="Ex. Em frente à igreja">
+          </div>
+          <fieldset>
+            <legend>Quando?</legend>
+            <div class="choices">
+              <label><input type="radio" name="timing" value="now" checked><span>Na hora</span></label>
+              <label><input type="radio" name="timing" value="scheduled"><span>Agendar</span></label>
+            </div>
+          </fieldset>
+          <fieldset id="outbound-options" class="details" disabled hidden>
+            <label for="departure">Data e hora da ida</label>
+            <input type="datetime-local" name="departure" id="departure" required>
+          </fieldset>
+          <label class="checkbox"><input type="checkbox" id="roundtrip"> Quero agendar a volta</label>
+          <fieldset id="return-options" class="details" disabled hidden>
+            <legend>Volta pelo caminho inverso</legend>
+            <label for="return-time">Data e hora da volta</label>
+            <input type="datetime-local" name="return-time" id="return-time" required>
+            <label for="return-vehicle">Veículo da volta</label>
+            <select id="return-vehicle" name="return-vehicle">
+              <option value="">Mesmo veículo da ida</option>
+              <option>Carro</option>
+              <option>Moto</option>
+            </select>
+          </fieldset>
+          <button class="primary" type="submit">Revisar pedido <span class="arrow" aria-hidden="true"></span></button>
+          <p class="hint" id="mode" role="status"></p>
+          <noscript>Ative o JavaScript para preparar o pedido.</noscript>
+        </form>
+      </section>
+    </div>
+
+    <section class="how" id="como-funciona" aria-labelledby="how-title">
+      <h2 id="how-title">Como funciona</h2>
+      <ol>
+        <li><strong>Monte seu pedido</strong><p>Escolha o veículo, o trajeto e o horário.</p></li>
+        <li><strong>Envie pelo WhatsApp</strong><p>Confira o resumo e envie a mensagem.</p></li>
+        <li><strong>Combine a corrida</strong><p>O atendimento informa o valor e verifica a disponibilidade antes de confirmar.</p></li>
+      </ol>
+      <a id="contact" hidden target="_blank" rel="noopener noreferrer">Falar com o atendimento</a>
+    </section>
+  </main>
+
+  <dialog id="review" aria-labelledby="review-title">
+    <div class="dialog-title">
+      <h2 id="review-title">Confira seu pedido</h2>
+      <form method="dialog"><button class="close" aria-label="Fechar">×</button></form>
+    </div>
+    <p class="hint" id="review-hint">O atendimento confirma o preço e a disponibilidade pelo WhatsApp.</p>
+    <textarea id="message" aria-label="Mensagem do pedido" rows="9" readonly></textarea>
+    <div class="dialog-actions">
+      <a class="primary" id="send" hidden target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>
+      <button type="button" class="secondary" id="copy">Copiar mensagem</button>
+    </div>
+    <p class="hint" id="copy-status" role="status"></p>
+  </dialog>
+</body>
+</html>
