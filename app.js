@@ -13,8 +13,18 @@ const contact = document.querySelector("#contact");
 const mode = document.querySelector("#mode");
 const reviewHint = document.querySelector("#review-hint");
 const copyStatus = document.querySelector("#copy-status");
+const originInput = document.querySelector("#origin");
+const destinationInput = document.querySelector("#destination");
+const destinationSearch = document.querySelector("#find-destination");
+const destinationHelp = document.querySelector("#destination-help");
+const locationButton = document.querySelector("#use-location");
+const locationStatus = document.querySelector("#location-status");
+const mapActions = document.querySelector("#map-actions");
+const mapOutbound = document.querySelector("#map-outbound");
+const mapReturn = document.querySelector("#map-return");
 const number = window.vaiDaGenteConfig.whatsappNumber;
 const hasContact = /^55[1-9]\d(?:[2-5]\d{7}|9\d{8})$/.test(number);
+const serviceArea = "Miranda, MS, Brasil";
 const scheduleFormat = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
   timeStyle: "short",
@@ -24,11 +34,36 @@ function whatsappLink(text) {
   return "https://wa.me/" + number + "?text=" + encodeURIComponent(text);
 }
 
+function mapsPlace(value) {
+  const coordinates = /^[+-]?\d+(?:\.\d+)?\s*,\s*[+-]?\d+(?:\.\d+)?$/;
+  const localAddress = /\bMiranda[\s,/–-]+(?:MS|Mato Grosso do Sul)\b/i;
+  return coordinates.test(value) || localAddress.test(value) ? value : value + ", " + serviceArea;
+}
+
+function mapsRoute(origin, destination, vehicle) {
+  const params = new URLSearchParams({
+    api: "1",
+    origin: mapsPlace(origin),
+    destination: mapsPlace(destination),
+    travelmode: vehicle === "Moto" ? "two-wheeler" : "driving",
+  });
+  const url = "https://www.google.com/maps/dir/?" + params;
+  return url.length <= 2048 ? url : "";
+}
+
+function setMapLink(link, url) {
+  if (url) link.href = url;
+  else link.removeAttribute("href");
+  link.hidden = !url;
+}
+
 if (hasContact) contact.href = whatsappLink("Olá! Gostaria de pedir uma corrida pelo Vai da Gente.");
 
 function syncConnection() {
   const online = navigator.onLine;
   contact.hidden = send.hidden = !hasContact || !online;
+  mapActions.hidden = !online || (mapOutbound.hidden && mapReturn.hidden);
+  destinationSearch.hidden = destinationHelp.hidden = !online;
   reviewHint.textContent = online ? "O atendimento confirma o preço e a disponibilidade pelo WhatsApp."
     : "Você está sem conexão. Copie o pedido e envie quando estiver online.";
   if (!online) {
@@ -74,6 +109,52 @@ carOptions.addEventListener("invalid", () => {
   rideDetails.open = true;
 }, true);
 
+let locationRequest = 0;
+
+originInput.addEventListener("input", () => {
+  locationRequest += 1;
+  locationButton.disabled = false;
+  locationStatus.textContent = "";
+});
+
+locationButton.addEventListener("click", () => {
+  if (!window.isSecureContext || !navigator.geolocation) {
+    locationStatus.textContent = "A localização não está disponível aqui. Digite sua saída.";
+    return;
+  }
+
+  const request = ++locationRequest;
+  locationButton.disabled = true;
+  locationStatus.textContent = "Buscando sua localização…";
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      if (request !== locationRequest) return;
+      originInput.value = coords.latitude.toFixed(6) + "," + coords.longitude.toFixed(6);
+      validateRequest();
+      locationButton.disabled = false;
+      locationStatus.textContent = "Localização adicionada à saída. Confira o ponto no Google Maps antes de enviar.";
+    },
+    (error) => {
+      if (request !== locationRequest) return;
+      locationButton.disabled = false;
+      locationStatus.textContent = error.code === 1
+        ? "A localização foi bloqueada. Permita o acesso no navegador ou digite sua saída."
+        : "Não foi possível encontrar sua localização. Tente novamente ou digite sua saída.";
+    },
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+});
+
+function syncDestinationSearch() {
+  const query = destinationInput.value.trim();
+  const params = new URLSearchParams({ api: "1", query: query ? mapsPlace(query) : serviceArea });
+  destinationSearch.href = "https://www.google.com/maps/search/?" + params;
+}
+
+destinationInput.addEventListener("input", syncDestinationSearch);
+window.addEventListener("pageshow", syncDestinationSearch);
+syncDestinationSearch();
+
 form.addEventListener("input", () => {
   syncSchedule();
   validateRequest();
@@ -90,6 +171,8 @@ form.addEventListener("submit", (event) => {
   const destination = data.get("destination").trim();
   const reference = data.get("reference").trim();
   const vehicle = data.get("vehicle");
+  const outboundUrl = mapsRoute(origin, destination, vehicle);
+  let returnUrl = "";
   const luggage = data.get("luggage")?.trim();
   const lines = [
     "Olá! Quero solicitar uma corrida pelo Vai da Gente.",
@@ -107,15 +190,21 @@ form.addEventListener("submit", (event) => {
     lines.push("Passageiros na ida: 1");
   }
   if (!returnOptions.disabled) {
+    const returnVehicle = data.get("return-vehicle") || vehicle;
+    returnUrl = mapsRoute(destination, origin, returnVehicle);
     lines.push(
       "",
-      "VOLTA · " + (data.get("return-vehicle") || vehicle),
+      "VOLTA · " + returnVehicle,
       "Saída: " + destination,
       "Destino: " + origin,
       "Horário: " + scheduleFormat.format(new Date(returnTime.value)),
     );
   }
   lines.push("", "Podem informar o valor e a disponibilidade?");
+  if (outboundUrl) lines.push("", "Google Maps (ida): " + outboundUrl);
+  if (returnUrl) lines.push("", "Google Maps (volta): " + returnUrl);
+  setMapLink(mapOutbound, outboundUrl);
+  setMapLink(mapReturn, returnUrl);
   message.value = lines.join("\n");
   message.rows = Math.min(lines.length + 2, 17);
   if (hasContact) send.href = whatsappLink(message.value);

@@ -23,7 +23,7 @@
     <div class="layout">
       <section class="intro" aria-labelledby="title">
         <div class="intro-copy">
-          <p class="eyebrow">MOBILIDADE LOCAL</p>
+          <p class="eyebrow">MIRANDA · MS</p>
           <h1 id="title">Sua cidade,<br> <em>seu caminho.</em></h1>
           <p>De carro ou de moto, peça uma corrida na hora ou agende a ida e a volta pelo WhatsApp.</p>
         </div>
@@ -57,8 +57,12 @@
           <div class="route-fields">
             <label for="origin">De onde você sai?</label>
             <input required id="origin" name="origin" maxlength="160" placeholder="Ex. Praça da Matriz">
+            <button type="button" class="location-button" id="use-location">Usar minha localização</button>
+            <p class="hint" id="location-status" role="status"></p>
             <label for="destination">Para onde você vai?</label>
             <input required id="destination" name="destination" maxlength="160" placeholder="Ex. Mercado Central">
+            <a class="location-button" id="find-destination" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" aria-describedby="destination-help">Buscar destino no Google Maps</a>
+            <p class="hint" id="destination-help">Encontrou o lugar no Maps? Cole o endereço aqui.</p>
             <label for="reference">Ponto de referência <small>(opcional)</small></label>
             <input id="reference" name="reference" maxlength="160" placeholder="Ex. Em frente à igreja">
           </div>
@@ -109,6 +113,10 @@
       <form method="dialog"><button class="close" aria-label="Fechar">×</button></form>
     </div>
     <p class="hint" id="review-hint">O atendimento confirma o preço e a disponibilidade pelo WhatsApp.</p>
+    <div class="map-actions" id="map-actions" role="group" aria-label="Trajetos no Google Maps" hidden>
+      <a class="secondary" id="map-outbound" target="_blank" rel="noopener noreferrer">Ver ida no Google Maps</a>
+      <a class="secondary" id="map-return" target="_blank" rel="noopener noreferrer" hidden>Ver volta no Google Maps</a>
+    </div>
     <textarea id="message" aria-label="Mensagem do pedido" rows="9" readonly></textarea>
     <div class="dialog-actions">
       <a class="primary" id="send" hidden target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>

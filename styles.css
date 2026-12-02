@@ -53,6 +53,8 @@ small, .hint { color: var(--muted); font-size: .82rem; }
 .choices label:has(:checked) { background: #edf5e7; border-color: #739879; }
 input[type="radio"], input[type="checkbox"] { accent-color: #275b41; margin: 0; width: 17px; height: 17px; }
 .route-fields { row-gap: 5px; }
+.location-button { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; padding: 6px 0; border: 0; background: transparent; color: inherit; text-align: start; text-decoration: underline; text-underline-offset: .2em; font-size: .9rem; font-weight: 650; }
+.location-button:disabled { color: var(--muted); cursor: wait; }
 .route-fields label:not(:first-child) { margin-top: 4px; }
 .route-fields input, .details input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: #fbfcf9; color: inherit; }
 summary { color: var(--muted); cursor: pointer; font-size: .9rem; }
@@ -85,6 +87,8 @@ dialog::backdrop { background: #0b2019b3; }
 .dialog-title { justify-content: space-between; margin-bottom: 10px; }
 .dialog-title h2 { margin: 0; }
 .close, .secondary { background: #edf5e7; border: 1px solid var(--line); color: var(--green); padding: 10px; }
+.map-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.map-actions a { display: inline-flex; align-items: center; font-size: .9rem; }
 .close { font-size: 1.4rem; line-height: 1; min-width: 42px; min-height: 42px; }
 dialog textarea { margin-block: 12px; resize: vertical; }
 #copy-status { margin-top: 10px; }

@@ -1,5 +1,5 @@
 const prefix = "vai-da-gente-";
-const cacheName = prefix + "v1";
+const cacheName = prefix + "v2";
 const appFiles = ["./", "index.html", "styles.css", "config.js", "app.js",
   "manifest.webmanifest", "icons/app-192.png", "icons/app-512.png"];
 const scope = self.registration.scope;

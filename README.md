@@ -1,6 +1,6 @@
 # Vai da Gente
 
-Aplicativo web para solicitar corridas de carro ou moto em uma cidade pequena. O passageiro informa origem, destino e um ponto de referência opcional. Pode pedir uma corrida na hora ou agendar a ida e a volta com veículos diferentes. A volta usa o trajeto inverso da ida.
+Aplicativo web para solicitar corridas de carro ou moto em Miranda (MS). O passageiro informa origem, destino e um ponto de referência opcional. Pode pedir uma corrida na hora ou agendar a ida e a volta com veículos diferentes. A volta usa o trajeto inverso da ida.
 
 ## Executar
 
@@ -34,7 +34,15 @@ O padrão de abertura de conversa com texto preenchido teve como referência a i
 
 ## Instalação e conexão
 
-Na hospedagem HTTPS, use a opção de instalar ou adicionar à tela de início do navegador. Após a primeira visita com internet, a tela pode abrir sem conexão e permite preparar e copiar o texto. Para abrir o atendimento no WhatsApp é preciso reconectar. O aplicativo não solicita localização, câmera ou acesso aos contatos.
+Na hospedagem HTTPS, use a opção de instalar ou adicionar à tela de início do navegador. Após a primeira visita com internet, a tela pode abrir sem conexão e permite preparar e copiar o texto. Para abrir o Maps ou o WhatsApp é preciso reconectar.
+
+## Localização e Google Maps
+
+O passageiro pode tocar em **Usar minha localização** para preencher a saída com as coordenadas do aparelho. A localização requer HTTPS e a permissão do navegador. A saída também pode ser preenchida manualmente.
+
+Em **Buscar destino no Google Maps**, o passageiro pode pesquisar o nome digitado, conferir o local e colar o endereço no destino. O aplicativo inclui Miranda (MS) nas buscas por nome e preserva os pontos fornecidos em coordenadas.
+
+Na revisão, o passageiro pode conferir a ida e a volta no Google Maps. Os links seguem junto com o pedido do WhatsApp. A rota de moto usa o modo de duas rodas onde o Google Maps oferece cobertura. A integração usa [links do Google Maps](https://developers.google.com/maps/documentation/urls/get-started) e dispensa chaves de API.
 
 ## Capturas
 
