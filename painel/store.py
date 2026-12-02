@@ -35,12 +35,21 @@ def initialize():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     with database(write=True) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version == 1:
+        if version == 2:
             return
-        if version != 0:
+        if version not in (0, 1):
             raise RuntimeError("Versão de banco incompatível com este aplicativo.")
-        # The initial schema is applied atomically and can be rerun on restart.
-        connection.executescript("BEGIN IMMEDIATE;\n" + SCHEMA.read_text() + "\nPRAGMA user_version = 1;")
+        if version == 0:
+            connection.executescript("BEGIN IMMEDIATE;\n" + SCHEMA.read_text())
+            if connection.execute("PRAGMA user_version").fetchone()[0] == 2:
+                return
+        connection.execute("""ALTER TABLE users ADD COLUMN registration_status TEXT NOT NULL DEFAULT 'active'
+                           CHECK (registration_status IN ('active', 'pending', 'rejected'))""")
+        connection.execute("ALTER TABLE users ADD COLUMN whatsapp TEXT")
+        connection.execute("ALTER TABLE users ADD COLUMN reviewed_by INTEGER REFERENCES users(id)")
+        connection.execute("ALTER TABLE users ADD COLUMN reviewed_at TEXT")
+        connection.execute("CREATE INDEX users_registration ON users(role, registration_status, id)")
+        connection.execute("PRAGMA user_version = 2")
 
 
 def balance_sql(driver_expression: str) -> str:

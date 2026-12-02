@@ -128,3 +128,4 @@ summary { padding-block: 12px; box-sizing: border-box; }
 }
 
 body > footer { padding-bottom: 36px; }
+.site-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; }

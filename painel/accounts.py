@@ -49,7 +49,9 @@ def matches_password(password_hash: str, password: str) -> bool:
         return False
 
 
-def account(request: Request, role: str | None = None, *, allow_change: bool = False):
+def account(
+    request: Request, role: str | None = None, *, allow_change: bool = False, allow_unapproved: bool = False,
+):
     token = request.cookies.get(COOKIE)
     if not token:
         raise HTTPException(401, "Entre na sua conta para continuar.")
@@ -63,9 +65,26 @@ def account(request: Request, role: str | None = None, *, allow_change: bool = F
         raise HTTPException(401, "Entre na sua conta para continuar.")
     if role and user["role"] != role:
         raise HTTPException(403, "Sua conta não tem permissão para esta ação.")
+    if user["registration_status"] != "active" and not allow_unapproved:
+        raise HTTPException(403, "O acesso ao painel depende da aprovação do seu cadastro.")
     if user["change_password"] and not allow_change:
         raise HTTPException(403, "Troque sua senha temporária para continuar.")
     return user
+
+
+def limit_registration(request: Request):
+    now = int(time.time())
+    host = request.client.host if request.client else "unknown"
+    bucket = "signup:" + token_hash(host)
+    with database(write=True) as connection:
+        connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
+        allowed = connection.execute(
+            """INSERT INTO login_limits VALUES (?, 1, ?) ON CONFLICT(bucket)
+               DO UPDATE SET failures = failures + 1 WHERE failures < 30""",
+            (bucket, now + 3600),
+        ).rowcount
+    if not allowed:
+        raise HTTPException(429, "Muitas solicitações de cadastro nesta rede. Tente novamente mais tarde.")
 
 
 def totp_step(code: str, current: int, last: int):

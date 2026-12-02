@@ -54,8 +54,23 @@ function report(error) {
 }
 
 function showScreen(screen) {
-  for (const id of ["login", "change", "dashboard"]) byId(id).hidden = id !== screen;
-  byId("logout").hidden = screen === "login";
+  for (const id of ["login", "signup", "registration-status", "change", "dashboard"]) {
+    byId(id).hidden = id !== screen;
+  }
+  byId("logout").hidden = screen === "login" || screen === "signup";
+}
+
+function showPublicScreen() {
+  showScreen(location.hash === "#cadastro" ? "signup" : "login");
+}
+
+function showRegistration(status) {
+  const pending = status === "pending";
+  byId("registration-title").textContent = pending ? "Cadastro em análise" : "Cadastro recusado";
+  byId("registration-explanation").textContent = pending
+    ? "A equipe vai analisar seus dados. Depois da aprovação, você poderá comprar créditos e receber viagens."
+    : "Fale com o atendimento do Vai da Gente para esclarecer a decisão.";
+  showScreen("registration-status");
 }
 
 async function refresh() {
@@ -64,7 +79,11 @@ async function refresh() {
   } catch (error) {
     if (error.code !== 401) throw error;
     dashboard = null;
-    showScreen("login");
+    showPublicScreen();
+    return;
+  }
+  if (dashboard.profile.registration_status !== "active") {
+    showRegistration(dashboard.profile.registration_status);
     return;
   }
   if (dashboard.profile.change_password) {
@@ -227,6 +246,26 @@ function renderPurchase(purchase, admin) {
   return item;
 }
 
+function renderRegistration(registration) {
+  const item = card(registration.name, [
+    registration.username + " · " + registration.vehicle,
+    "WhatsApp: +" + registration.whatsapp,
+  ]);
+  const actions = element("div", undefined, "record-actions");
+  actions.append(
+    action("Aprovar cadastro", async () => {
+      await mutate("registrations/" + registration.id + "/approve", {}, "Cadastro aprovado. O motorista já pode acessar o painel.");
+    }, "primary"),
+    action("Recusar cadastro", async () => {
+      if (window.confirm("Recusar o cadastro de " + registration.name + "?")) {
+        await mutate("registrations/" + registration.id + "/reject", {}, "Cadastro recusado.");
+      }
+    }),
+  );
+  item.append(actions);
+  return item;
+}
+
 function renderDashboard() {
   const { profile, drivers = [], trips, packages, purchases, shop_open: shopOpen } = dashboard;
   const admin = profile.role === "admin";
@@ -266,9 +305,11 @@ function renderDashboard() {
       return option;
     }));
     if (Array.from(select.options).some((option) => option.value === selected && !option.disabled)) select.value = selected;
+    list("registration-list", dashboard.registrations, renderRegistration, "Nenhum cadastro aguardando análise.");
     list("driver-list", drivers, (driver) => card(driver.name, [
       driver.username + " · " + driver.vehicle,
       driver.available + " crédito(s) disponível(is)",
+      driver.whatsapp ? "WhatsApp: +" + driver.whatsapp : "",
     ]), "Cadastre um motorista para começar a atribuir viagens.");
   } else {
     list("entry-list", dashboard.entries, (entry) => card(
@@ -282,6 +323,14 @@ onForm(byId("login-form"), async (data) => {
   await api("login", data);
   byId("login-form").reset();
   await refresh();
+});
+onForm(byId("signup-form"), async (data) => {
+  await api("signup", data);
+  byId("signup-form").reset();
+  byId("login-form").elements.username.value = data.username.trim();
+  history.replaceState(null, "", "/painel");
+  showScreen("login");
+  notice("Cadastro enviado. Entre para acompanhar a análise.");
 });
 onForm(byId("change-form"), async (data) => {
   await mutate("password", data, "Senha atualizada.");
@@ -310,12 +359,22 @@ byId("logout").addEventListener("click", () => run(byId("logout"), async () => {
   purchaseKeys.clear();
   tripRequestKey = undefined;
   for (const form of document.forms) form.reset();
-  for (const id of ["trip-list", "driver-list", "package-list", "purchase-list", "entry-list"]) byId(id).replaceChildren();
+  for (const id of ["trip-list", "driver-list", "registration-list", "package-list", "purchase-list", "entry-list"]) {
+    byId(id).replaceChildren();
+  }
   byId("driver-choice").replaceChildren();
   byId("greeting").textContent = "";
   byId("metrics").replaceChildren();
+  history.replaceState(null, "", "/painel");
   showScreen("login");
 }));
+byId("refresh-registration").addEventListener("click", () => run(byId("refresh-registration"), refresh));
+window.addEventListener("hashchange", () => {
+  if (!dashboard) {
+    notice();
+    showPublicScreen();
+  }
+});
 byId("open-change").addEventListener("click", () => {
   byId("back").hidden = false;
   showScreen("change");
@@ -326,6 +385,6 @@ byId("back").addEventListener("click", () => {
 });
 
 refresh().catch((error) => {
-  showScreen("login");
+  showPublicScreen();
   report(error);
 });

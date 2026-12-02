@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from painel import accounts
 from painel.store import DB_PATH, PIX_KEY, balance_sql, database, initialize, list_rows, record
@@ -44,6 +45,20 @@ class Driver(Payload):
     name: NAME
     vehicle: VEHICLE
     password: PASSWORD
+
+
+class Signup(Driver):
+    whatsapp: Annotated[str, StringConstraints(max_length=32)]
+
+    @field_validator("whatsapp")
+    @classmethod
+    def normalize_whatsapp(cls, value: str) -> str:
+        number = re.sub(r"[\s()+.-]", "", value)
+        if len(number) in (12, 13) and number.startswith("55"):
+            number = number[2:]
+        if not re.fullmatch(r"[1-9][0-9](?:9[0-9]{8}|[2-5][0-9]{7})", number):
+            raise ValueError("Informe um número brasileiro com DDD.")
+        return "55" + number
 
 
 class Package(Payload):
@@ -100,6 +115,8 @@ async def headers(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, error: RequestValidationError):
+    if request.url.path == "/api/signup" and any(item["loc"] == ("body", "whatsapp") for item in error.errors()):
+        return JSONResponse({"detail": "Informe um número de WhatsApp válido com DDD."}, status_code=422)
     return JSONResponse({"detail": "Confira os campos e tente novamente."}, status_code=422)
 
 
@@ -147,9 +164,9 @@ def change_password(request: Request, body: PasswordChange):
 
 @app.get("/api/dashboard")
 def dashboard(request: Request):
-    user = accounts.account(request, allow_change=True)
-    profile = {key: user[key] for key in ("id", "name", "role", "vehicle", "change_password")}
-    if user["change_password"]:
+    user = accounts.account(request, allow_change=True, allow_unapproved=True)
+    profile = {key: user[key] for key in ("id", "name", "role", "vehicle", "change_password", "registration_status")}
+    if user["change_password"] or user["registration_status"] != "active":
         return {"profile": profile}
     with database() as connection:
         admin = user["role"] == "admin"
@@ -180,8 +197,12 @@ def dashboard(request: Request):
                 "SELECT COUNT(*) FROM purchases WHERE status = 'pending'"
             ).fetchone()[0]
             result["drivers"] = list_rows(connection, f"""
-                SELECT u.id, u.name, u.username, u.vehicle, ({balance_sql("u.id")}) AS available
-                FROM users u WHERE u.role = 'driver' ORDER BY u.name, u.id
+                SELECT u.id, u.name, u.username, u.vehicle, u.whatsapp, ({balance_sql("u.id")}) AS available
+                FROM users u WHERE u.role = 'driver' AND u.registration_status = 'active' ORDER BY u.name, u.id
+            """)
+            result["registrations"] = list_rows(connection, """
+                SELECT id, name, username, vehicle, whatsapp
+                FROM users WHERE role = 'driver' AND registration_status = 'pending' ORDER BY id
             """)
         else:
             result["balance"] = connection.execute(
@@ -197,19 +218,55 @@ def dashboard(request: Request):
     return result
 
 
-@app.post("/api/drivers", status_code=201)
-def create_driver(request: Request, body: Driver):
-    accounts.account(request, "admin")
+def save_driver(body: Driver, *, whatsapp: str | None = None):
+    self_registered = whatsapp is not None
     password_hash = accounts.PASSWORDS.hash(body.password)
     try:
         with database(write=True) as connection:
             driver_id = connection.execute(
-                "INSERT INTO users(username, name, password_hash, role, vehicle, change_password) VALUES (?, ?, ?, 'driver', ?, 1)",
-                (body.username, body.name, password_hash, body.vehicle),
+                """INSERT INTO users(username, name, password_hash, role, vehicle, change_password,
+                   registration_status, whatsapp) VALUES (?, ?, ?, 'driver', ?, ?, ?, ?)""",
+                (body.username, body.name, password_hash, body.vehicle, int(not self_registered),
+                 "pending" if self_registered else "active", whatsapp),
             ).lastrowid
     except sqlite3.IntegrityError as error:
         raise HTTPException(409, "Esse nome de usuário já está em uso.") from error
     return {"id": driver_id}
+
+
+@app.post("/api/drivers", status_code=201)
+def create_driver(request: Request, body: Driver):
+    accounts.account(request, "admin")
+    return save_driver(body)
+
+
+@app.post("/api/signup", status_code=201)
+def signup(request: Request, body: Signup):
+    accounts.limit_registration(request)
+    save_driver(body, whatsapp=body.whatsapp)
+    return {"ok": True}
+
+
+@app.post("/api/registrations/{driver_id}/{action}")
+def review_registration(request: Request, driver_id: int, action: Literal["approve", "reject"]):
+    admin = accounts.account(request, "admin")
+    status = "active" if action == "approve" else "rejected"
+    with database(write=True) as connection:
+        driver = connection.execute(
+            "SELECT registration_status FROM users WHERE id = ? AND role = 'driver' AND whatsapp IS NOT NULL",
+            (driver_id,),
+        ).fetchone()
+        if driver is None:
+            raise HTTPException(404, "Cadastro não encontrado.")
+        if driver["registration_status"] == status:
+            return {"ok": True}
+        if driver["registration_status"] != "pending":
+            raise HTTPException(409, "Este cadastro já foi analisado.")
+        connection.execute(
+            """UPDATE users SET registration_status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP
+               WHERE id = ?""", (status, admin["id"], driver_id),
+        )
+    return {"ok": True}
 
 
 @app.post("/api/packages", status_code=201)
@@ -315,7 +372,8 @@ def create_trip(request: Request, body: Trip):
                 raise HTTPException(409, "O envio anterior já registrou uma viagem. Atualize a lista antes de repetir.")
             return {"id": existing["id"]}
         driver = connection.execute(
-            f"SELECT ({balance_sql('u.id')}) AS available FROM users u WHERE u.id = ? AND u.role = 'driver'", (body.driver_id,)
+            f"""SELECT ({balance_sql('u.id')}) AS available FROM users u
+                WHERE u.id = ? AND u.role = 'driver' AND u.registration_status = 'active'""", (body.driver_id,)
         ).fetchone()
         if driver is None:
             raise HTTPException(404, "Motorista não encontrado.")

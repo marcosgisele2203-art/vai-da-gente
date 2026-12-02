@@ -27,6 +27,30 @@
         </label>
         <button class="primary">Entrar</button>
       </form>
+      <a class="login-link" href="#cadastro">Cadastrar-me como motorista</a>
+    </section>
+    <section id="signup" class="panel login" hidden>
+      <h1>Cadastro de motorista</h1>
+      <p class="hint">Envie seus dados para análise da equipe do Vai da Gente em Miranda (MS).</p>
+      <form id="signup-form">
+        <label>Nome<input name="name" autocomplete="name" required minlength="2" maxlength="80"></label>
+        <label>Usuário<input name="username" autocomplete="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._@\-]{2,79}" maxlength="80"></label>
+        <label>WhatsApp com DDD
+          <input name="whatsapp" type="tel" autocomplete="tel" required maxlength="32" placeholder="(67) 99999-9999" aria-describedby="signup-whatsapp-hint">
+          <span class="hint" id="signup-whatsapp-hint">A equipe usa este número para falar com você sobre o cadastro e as viagens.</span>
+        </label>
+        <label>Veículo<select name="vehicle" required><option value="">Selecione</option><option>Carro</option><option>Moto</option></select></label>
+        <label>Senha <span class="hint">(mínimo de 12 caracteres)</span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+        </label>
+        <button class="primary">Enviar cadastro</button>
+      </form>
+      <a class="login-link" href="#entrar">Já tenho conta</a>
+    </section>
+    <section id="registration-status" class="panel login" hidden>
+      <h1 id="registration-title"></h1>
+      <p id="registration-explanation"></p>
+      <button class="secondary" type="button" id="refresh-registration">Verificar situação</button>
     </section>
     <section id="change" class="panel login" hidden>
       <h1>Trocar senha</h1>
@@ -62,6 +86,8 @@
       </section>
       <section class="panel section" id="drivers" hidden>
         <h2>Motoristas</h2>
+        <h3 class="list-heading">Cadastros aguardando análise</h3>
+        <div class="records registration-list" id="registration-list"></div>
         <details class="create">
           <summary>Cadastrar motorista</summary>
           <form id="driver-form">

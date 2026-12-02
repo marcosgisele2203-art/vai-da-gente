@@ -15,8 +15,9 @@ Abra http://localhost:3000 para ver o formulário de passageiros. A rota `/paine
 
 ## Motoristas, viagens e créditos
 
-- O administrador cadastra motoristas com senhas temporárias e cria os pacotes com quantidade de créditos e preço.
-- O motorista entra no painel, troca a senha inicial, escolhe o pacote e recebe o valor e a chave Pix. Ele paga pelo banco e informa a referência do comprovante ao atendimento.
+- O motorista pode usar **Cadastrar-me como motorista** na entrada do painel. Ele informa nome, usuário, WhatsApp, veículo e senha, e pode entrar para acompanhar a solicitação.
+- Em **Motoristas**, o administrador aprova ou recusa os pedidos de cadastro. A aprovação libera o painel do motorista. A administração também pode criar motoristas diretamente com senha temporária e cadastrar os pacotes com quantidade de créditos e preço.
+- No painel liberado, o motorista escolhe o pacote e recebe o valor e a chave Pix. Ele paga pelo banco e informa a referência do comprovante ao atendimento. Motoristas cadastrados diretamente pela equipe trocam a senha temporária no primeiro acesso.
 - O administrador confere o extrato, registra a referência bancária e confirma o valor recebido. O saldo é atualizado uma vez por compra.
 - O atendimento continua recebendo os pedidos no WhatsApp. O administrador registra e atribui um trecho por vez. Cada trecho reserva um crédito. Concluir desconta o crédito; cancelar libera a reserva.
 
@@ -61,7 +62,7 @@ python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-Os testes usam um banco temporário e simulam uma compra via Pix sem movimentar dinheiro. Eles verificam as permissões, a confirmação sem crédito duplicado e a reserva concorrente do último crédito.
+Os testes usam um banco temporário e simulam uma compra via Pix sem movimentar dinheiro. Eles verificam o cadastro e a aprovação de motoristas, a migração do banco, as permissões, a confirmação sem crédito duplicado e a reserva concorrente do último crédito.
 
 ## Configurar o WhatsApp
 

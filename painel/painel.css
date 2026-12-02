@@ -4,6 +4,10 @@
 .workspace h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: clamp(17px, 3vw, 28px); }
 .login { width: min(100%, 500px); margin: 28px auto; }
+.login > .hint { margin-bottom: 16px; }
+.login-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; text-underline-offset: .2em; }
+.workspace h3.list-heading { margin-bottom: 8px; }
+.registration-list { margin-bottom: 16px; }
 .workspace form { display: grid; gap: 12px; }
 .workspace label { display: grid; gap: 4px; font-size: .9rem; font-weight: 650; }
 .workspace input { width: 100%; min-height: 44px; padding: 8px 10px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; }
