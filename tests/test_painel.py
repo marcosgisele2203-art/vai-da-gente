@@ -185,9 +185,89 @@ class OperationTest(unittest.TestCase):
             store.initialize()
             store.initialize()
             with store.database() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
                 self.assertEqual(connection.execute("SELECT registration_status FROM users").fetchone()[0], "active")
                 self.assertEqual(connection.execute("SELECT price_cents FROM packages").fetchone()[0], 2100)
+
+    def client_from(self, host):
+        return self.enterContext(TestClient(web.app, base_url="https://testserver", client=(host, 50000)))
+
+    def test_wrong_passwords_from_other_network_do_not_lock_admin(self):
+        attacker = self.client_from("203.0.113.9")
+        for _ in range(8):
+            self.assertEqual(attacker.post("/api/login", json={
+                "username": "admin", "password": "senha errada",
+            }).status_code, 401)
+        self.assertEqual(attacker.post("/api/login", json={
+            "username": "admin", "password": ADMIN_PASSWORD, "code": self.totp.now(),
+        }).status_code, 429)
+        self.login_admin()
+
+        sprayer = self.client_from("203.0.113.10")
+        codes = [sprayer.post("/api/login", json={"username": f"user{i}", "password": "x"}).status_code
+                 for i in range(31)]
+        self.assertEqual(codes[29:], [401, 429])
+
+    def test_concurrent_attempts_respect_login_limit(self):
+        attacker = self.client_from("203.0.113.11")
+        attempt = {"username": "admin", "password": "senha errada"}
+        with ThreadPoolExecutor(max_workers=12) as workers:
+            codes = list(workers.map(lambda _: attacker.post("/api/login", json=attempt).status_code, range(12)))
+        self.assertEqual(codes.count(401), 8)
+        self.assertEqual(codes.count(429), 4)
+
+    def test_signup_limit_uses_forwarded_client_address(self):
+        from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+        proxied = ProxyHeadersMiddleware(web.app, trusted_hosts="127.0.0.1,172.16.0.0/12")
+        proxy = self.enterContext(TestClient(proxied, base_url="https://testserver", client=("172.18.0.2", 50000)))
+        application = {"name": "Teste", "vehicle": "Moto", "password": NEW_PASSWORD, "whatsapp": "67999990001"}
+
+        def signup(index, client_ip):
+            return proxy.post("/api/signup", json={**application, "username": f"teste{index}"},
+                              headers={"X-Forwarded-For": f"198.51.100.77, {client_ip}"}).status_code
+
+        self.assertEqual([signup(i, "198.51.100.1") for i in range(31)][29:], [201, 429])
+        self.assertEqual(signup(99, "198.51.100.2"), 201)
+
+    def test_admin_suspends_and_reactivates_driver(self):
+        self.login_admin()
+        driver_id = self.add_driver("caio", self.driver)
+        package_id = self.admin.post("/api/packages", json={
+            "name": "Pacote", "credits": 2, "price_cents": 1000,
+        }).json()["id"]
+        purchase_ids = [self.driver.post("/api/purchases", json={
+            "package_id": package_id, "request_key": str(uuid4()),
+        }).json()["id"] for _ in range(3)]
+        fourth = self.driver.post("/api/purchases", json={"package_id": package_id, "request_key": str(uuid4())})
+        self.assertEqual(fourth.status_code, 409)
+        self.admin.post(f"/api/purchases/{purchase_ids[0]}/approve", json={
+            "reference": "PIX-SUSPENDE", "confirmed_cents": 1000,
+        })
+        trip = {"driver_id": driver_id, "origin": "Rodoviária", "destination": "Hospital"}
+        trip_id = self.admin.post("/api/trips", json={**trip, "request_key": str(uuid4())}).json()["id"]
+
+        suspend = f"/api/drivers/{driver_id}/suspend"
+        self.assertEqual(self.driver.post(suspend, json={}).status_code, 403)
+        self.assertEqual(self.admin.post(suspend, json={}).status_code, 409)
+        self.admin.post(f"/api/trips/{trip_id}/cancel", json={})
+        self.assertEqual(self.admin.post(suspend, json={}).status_code, 200)
+        self.assertEqual(self.driver.get("/api/dashboard").status_code, 401)
+        self.assertEqual(self.driver.post("/api/login", json={
+            "username": "caio", "password": NEW_PASSWORD,
+        }).status_code, 200)
+        self.assertEqual(self.driver.get("/api/dashboard").json()["profile"]["registration_status"], "suspended")
+        self.assertEqual(self.driver.post("/api/purchases", json={
+            "package_id": package_id, "request_key": str(uuid4()),
+        }).status_code, 403)
+        drivers = self.admin.get("/api/dashboard").json()["drivers"]
+        self.assertEqual([driver["suspended"] for driver in drivers], [1])
+        self.assertEqual(self.admin.post("/api/trips", json={**trip, "request_key": str(uuid4())}).status_code, 404)
+
+        self.assertEqual(self.admin.post(f"/api/drivers/{driver_id}/reactivate", json={}).status_code, 200)
+        summary = self.driver.get("/api/dashboard").json()
+        self.assertEqual((summary["profile"]["registration_status"], summary["balance"]), ("active", 2))
+        self.assertEqual(self.admin.post("/api/trips", json={**trip, "request_key": str(uuid4())}).status_code, 201)
 
 
 if __name__ == "__main__":

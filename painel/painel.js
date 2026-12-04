@@ -64,12 +64,17 @@ function showPublicScreen() {
   showScreen(location.hash === "#cadastro" ? "signup" : "login");
 }
 
+const registrationTexts = {
+  pending: ["Cadastro em análise",
+    "A equipe vai analisar seus dados. Depois da aprovação, você poderá comprar créditos e receber viagens."],
+  rejected: ["Cadastro recusado", "Fale com o atendimento do Vai da Gente para esclarecer a decisão."],
+  suspended: ["Acesso suspenso", "Seu acesso ao painel foi suspenso. Fale com o atendimento do Vai da Gente."],
+};
+
 function showRegistration(status) {
-  const pending = status === "pending";
-  byId("registration-title").textContent = pending ? "Cadastro em análise" : "Cadastro recusado";
-  byId("registration-explanation").textContent = pending
-    ? "A equipe vai analisar seus dados. Depois da aprovação, você poderá comprar créditos e receber viagens."
-    : "Fale com o atendimento do Vai da Gente para esclarecer a decisão.";
+  const [title, explanation] = registrationTexts[status] || registrationTexts.rejected;
+  byId("registration-title").textContent = title;
+  byId("registration-explanation").textContent = explanation;
   showScreen("registration-status");
 }
 
@@ -266,6 +271,25 @@ function renderRegistration(registration) {
   return item;
 }
 
+function renderDriver(driver) {
+  const item = card(driver.name, [
+    driver.username + " · " + driver.vehicle,
+    driver.available + " crédito(s) disponível(is)",
+    driver.whatsapp ? "WhatsApp: +" + driver.whatsapp : "",
+    driver.suspended ? "Acesso suspenso" : "",
+  ]);
+  item.append(driver.suspended
+    ? action("Reativar acesso", async () => {
+      await mutate("drivers/" + driver.id + "/reactivate", {}, "Acesso reativado. O motorista já pode entrar no painel.");
+    })
+    : action("Suspender acesso", async () => {
+      if (window.confirm("Suspender o acesso de " + driver.name + "? Ele sai do painel e não recebe novas viagens.")) {
+        await mutate("drivers/" + driver.id + "/suspend", {}, "Acesso suspenso.");
+      }
+    }));
+  return item;
+}
+
 function renderDashboard() {
   const { profile, drivers = [], trips, packages, purchases, shop_open: shopOpen } = dashboard;
   const admin = profile.role === "admin";
@@ -300,17 +324,14 @@ function renderDashboard() {
     const select = byId("driver-choice");
     const selected = select.value;
     select.replaceChildren(new Option("Selecione o motorista", ""), ...drivers.map((driver) => {
-      const option = new Option(driver.name + " · " + driver.vehicle + " · " + driver.available + " disponível(is)", driver.id);
-      option.disabled = driver.available < 1;
+      const situation = driver.suspended ? "suspenso" : driver.available + " disponível(is)";
+      const option = new Option(driver.name + " · " + driver.vehicle + " · " + situation, driver.id);
+      option.disabled = driver.suspended || driver.available < 1;
       return option;
     }));
     if (Array.from(select.options).some((option) => option.value === selected && !option.disabled)) select.value = selected;
     list("registration-list", dashboard.registrations, renderRegistration, "Nenhum cadastro aguardando análise.");
-    list("driver-list", drivers, (driver) => card(driver.name, [
-      driver.username + " · " + driver.vehicle,
-      driver.available + " crédito(s) disponível(is)",
-      driver.whatsapp ? "WhatsApp: +" + driver.whatsapp : "",
-    ]), "Cadastre um motorista para começar a atribuir viagens.");
+    list("driver-list", drivers, renderDriver, "Cadastre um motorista para começar a atribuir viagens.");
   } else {
     list("entry-list", dashboard.entries, (entry) => card(
       entry.amount > 0 ? "+" + entry.amount + " crédito(s)" : "−1 crédito",

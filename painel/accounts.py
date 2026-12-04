@@ -15,6 +15,9 @@ DUMMY_HASH = PASSWORDS.hash(secrets.token_urlsafe(32))
 TOTP_SECRET = os.getenv("VAI_ADMIN_TOTP_SECRET", "").strip()
 SESSION_SECONDS = 60 * 60 * 12
 COOKIE = "vai_session"
+LOGIN_WINDOW = 60 * 10
+LOGIN_ATTEMPTS = 8
+NETWORK_ATTEMPTS = 30
 SECURE_COOKIE = os.getenv("VAI_COOKIE_SECURE", "1") != "0"
 
 
@@ -67,6 +70,8 @@ def account(
         raise HTTPException(403, "Sua conta não tem permissão para esta ação.")
     if user["registration_status"] != "active" and not allow_unapproved:
         raise HTTPException(403, "O acesso ao painel depende da aprovação do seu cadastro.")
+    if user["disabled_at"] and not allow_unapproved:
+        raise HTTPException(403, "Seu acesso ao painel está suspenso. Fale com o atendimento.")
     if user["change_password"] and not allow_change:
         raise HTTPException(403, "Troque sua senha temporária para continuar.")
     return user
@@ -74,8 +79,7 @@ def account(
 
 def limit_registration(request: Request):
     now = int(time.time())
-    host = request.client.host if request.client else "unknown"
-    bucket = "signup:" + token_hash(host)
+    bucket = "signup:" + token_hash(client_host(request))
     with database(write=True) as connection:
         connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
         allowed = connection.execute(
@@ -99,14 +103,33 @@ def totp_step(code: str, current: int, last: int):
     return None
 
 
-def login(response: Response, username: str, password: str, code: str):
-    now = int(time.time())
-    with database() as connection:
-        limit = connection.execute(
-            "SELECT failures FROM login_limits WHERE bucket = ? AND expires_at > ?", (username, now)
-        ).fetchone()
-        if limit and limit["failures"] >= 8:
+def client_host(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def reserve_login_attempt(connection, buckets, now: int):
+    for bucket, limit in buckets:
+        row = connection.execute("SELECT failures FROM login_limits WHERE bucket = ?", (bucket,)).fetchone()
+        if row and row["failures"] >= limit:
             raise HTTPException(429, "Muitas tentativas. Aguarde 10 minutos antes de tentar entrar.")
+    for bucket, _ in buckets:
+        connection.execute(
+            """INSERT INTO login_limits VALUES (?, 1, ?) ON CONFLICT(bucket)
+               DO UPDATE SET failures = failures + 1""",
+            (bucket, now + LOGIN_WINDOW),
+        )
+
+
+def login(request: Request, response: Response, username: str, password: str, code: str):
+    now = int(time.time())
+    host = client_host(request)
+    # Os erros contam por usuário na mesma rede e por rede. Assim, quem erra a senha
+    # de outra pessoa não bloqueia o acesso dela a partir de outro endereço.
+    pair = "login:" + token_hash(username + "\n" + host)
+    network = "network:" + token_hash(host)
+    with database(write=True) as connection:
+        connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
+        reserve_login_attempt(connection, ((pair, LOGIN_ATTEMPTS), (network, NETWORK_ATTEMPTS)), now)
         user = connection.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
 
     valid = matches_password(user["password_hash"] if user else DUMMY_HASH, password) and user is not None
@@ -114,29 +137,26 @@ def login(response: Response, username: str, password: str, code: str):
     if valid and user["role"] == "admin":
         step = totp_step(code, now, user["last_totp_step"])
         valid = step is not None
+    if not valid:
+        raise HTTPException(401, "Usuário, senha ou código de autenticação inválido.")
 
     token = secrets.token_urlsafe(32)
     with database(write=True) as connection:
-        connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
-        if valid:
-            fresh = connection.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
-            valid = fresh is not None and fresh["password_hash"] == user["password_hash"]
+        fresh = connection.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        valid = fresh is not None and fresh["password_hash"] == user["password_hash"]
         if valid and step is not None:
             valid = connection.execute(
                 "UPDATE users SET last_totp_step = ? WHERE id = ? AND last_totp_step < ?",
                 (step, user["id"], step),
             ).rowcount == 1
         if valid:
-            connection.execute("DELETE FROM login_limits WHERE bucket = ?", (username,))
+            connection.execute("DELETE FROM login_limits WHERE bucket = ?", (pair,))
+            connection.execute(
+                "UPDATE login_limits SET failures = failures - 1 WHERE bucket = ? AND failures > 0", (network,)
+            )
             connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
             connection.execute(
                 "INSERT INTO sessions VALUES (?, ?, ?)", (token_hash(token), user["id"], now + SESSION_SECONDS)
-            )
-        else:
-            connection.execute(
-                """INSERT INTO login_limits VALUES (?, 1, ?) ON CONFLICT(bucket)
-                   DO UPDATE SET failures = failures + 1""",
-                (username, now + 600),
             )
     if not valid:
         raise HTTPException(401, "Usuário, senha ou código de autenticação inválido.")

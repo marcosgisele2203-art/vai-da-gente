@@ -19,6 +19,7 @@ Abra http://localhost:3000 para ver o formulário de passageiros. A rota `/paine
 - Em **Motoristas**, o administrador aprova ou recusa os pedidos de cadastro. A aprovação libera o painel do motorista. A administração também pode criar motoristas diretamente com senha temporária e cadastrar os pacotes com quantidade de créditos e preço.
 - No painel liberado, o motorista escolhe o pacote e recebe o valor e a chave Pix. Ele paga pelo banco e informa a referência do comprovante ao atendimento. Motoristas cadastrados diretamente pela equipe trocam a senha temporária no primeiro acesso.
 - O administrador confere o extrato, registra a referência bancária e confirma o valor recebido. O saldo é atualizado uma vez por compra.
+- Em **Motoristas**, o administrador pode suspender e reativar o acesso de um motorista aprovado. A suspensão encerra as sessões dele e exige que as viagens atribuídas sejam concluídas ou canceladas antes. Cada motorista pode ter até 3 pedidos de compra aguardando pagamento.
 - O atendimento continua recebendo os pedidos no WhatsApp. O administrador registra e atribui um trecho por vez. Cada trecho reserva um crédito. Concluir desconta o crédito; cancelar libera a reserva.
 
 ```mermaid
@@ -50,6 +51,8 @@ Capturas com dados de teste. [Painel do motorista](docs/painel-motorista.webp) �
 | `VAI_ADMIN_PASSWORD` | Senha inicial com 12 a 128 caracteres. Necessária na primeira inicialização. |
 | `VAI_ADMIN_TOTP_SECRET` | Chave Base32 de pelo menos 32 caracteres. Use a mesma chave no autenticador com 6 dígitos e intervalo de 30 segundos. |
 | `VAI_PIX_KEY` | Chave Pix comercial. Deixe vazia até decidir abrir as compras. |
+
+O limite de tentativas de login e de cadastro usa o endereço do cliente repassado pelo proxy do EasyPanel. O Dockerfile confia nesse repasse quando ele vem da rede interna (`FORWARDED_ALLOW_IPS`). Não exponha a porta do contêiner diretamente na internet.
 
 Gere a chave do autenticador em um terminal confiável com `python -c "import pyotp; print(pyotp.random_base32())"` após instalar as dependências. Cadastre a chave manualmente no aplicativo autenticador. Preencha os segredos somente no ambiente do serviço.
 

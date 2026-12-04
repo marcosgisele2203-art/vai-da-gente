@@ -23,6 +23,7 @@ NAME = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max
 ADDRESS = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 VEHICLE = Literal["Carro", "Moto"]
 MONEY = Annotated[int, Field(gt=0, le=10000000)]
+MAX_PENDING_PURCHASES = 3
 
 
 class Payload(BaseModel):
@@ -145,8 +146,8 @@ ASSETS = {
 
 
 @app.post("/api/login")
-def login(body: Login, response: Response):
-    accounts.login(response, body.username, body.password, body.code)
+def login(request: Request, body: Login, response: Response):
+    accounts.login(request, response, body.username, body.password, body.code)
     return {"ok": True}
 
 
@@ -166,7 +167,9 @@ def change_password(request: Request, body: PasswordChange):
 def dashboard(request: Request):
     user = accounts.account(request, allow_change=True, allow_unapproved=True)
     profile = {key: user[key] for key in ("id", "name", "role", "vehicle", "change_password", "registration_status")}
-    if user["change_password"] or user["registration_status"] != "active":
+    if user["disabled_at"]:
+        profile["registration_status"] = "suspended"
+    if user["change_password"] or profile["registration_status"] != "active":
         return {"profile": profile}
     with database() as connection:
         admin = user["role"] == "admin"
@@ -197,7 +200,8 @@ def dashboard(request: Request):
                 "SELECT COUNT(*) FROM purchases WHERE status = 'pending'"
             ).fetchone()[0]
             result["drivers"] = list_rows(connection, f"""
-                SELECT u.id, u.name, u.username, u.vehicle, u.whatsapp, ({balance_sql("u.id")}) AS available
+                SELECT u.id, u.name, u.username, u.vehicle, u.whatsapp, ({balance_sql("u.id")}) AS available,
+                       u.disabled_at IS NOT NULL AS suspended
                 FROM users u WHERE u.role = 'driver' AND u.registration_status = 'active' ORDER BY u.name, u.id
             """)
             result["registrations"] = list_rows(connection, """
@@ -244,6 +248,31 @@ def create_driver(request: Request, body: Driver):
 def signup(request: Request, body: Signup):
     accounts.limit_registration(request)
     save_driver(body, whatsapp=body.whatsapp)
+    return {"ok": True}
+
+
+@app.post("/api/drivers/{driver_id}/{action}")
+def driver_access(request: Request, driver_id: int, action: Literal["suspend", "reactivate"]):
+    accounts.account(request, "admin")
+    with database(write=True) as connection:
+        driver = connection.execute(
+            "SELECT disabled_at FROM users WHERE id = ? AND role = 'driver' AND registration_status = 'active'",
+            (driver_id,),
+        ).fetchone()
+        if driver is None:
+            raise HTTPException(404, "Motorista não encontrado.")
+        if action == "reactivate":
+            connection.execute("UPDATE users SET disabled_at = NULL WHERE id = ?", (driver_id,))
+            return {"ok": True}
+        if driver["disabled_at"]:
+            return {"ok": True}
+        assigned = connection.execute(
+            "SELECT COUNT(*) FROM trips WHERE driver_id = ? AND status = 'assigned'", (driver_id,)
+        ).fetchone()[0]
+        if assigned:
+            raise HTTPException(409, "Conclua ou cancele as viagens atribuídas a este motorista antes de suspender o acesso.")
+        connection.execute("UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE id = ?", (driver_id,))
+        connection.execute("DELETE FROM sessions WHERE user_id = ?", (driver_id,))
     return {"ok": True}
 
 
@@ -303,6 +332,14 @@ def create_purchase(request: Request, body: Purchase):
             return {"id": existing["id"]}
         if not PIX_KEY:
             raise HTTPException(409, "A loja ainda não está recebendo pagamentos.")
+        pending = connection.execute(
+            "SELECT COUNT(*) FROM purchases WHERE driver_id = ? AND status = 'pending'", (driver["id"],)
+        ).fetchone()[0]
+        if pending >= MAX_PENDING_PURCHASES:
+            raise HTTPException(
+                409, f"Você já tem {MAX_PENDING_PURCHASES} pedidos aguardando pagamento. "
+                "Pague um deles ou peça ao atendimento para cancelar antes de criar outro.",
+            )
         package = record(connection, "packages", body.package_id)
         if not package["active"]:
             raise HTTPException(409, "Este pacote saiu da loja. Atualize a página e escolha outro.")
@@ -373,7 +410,8 @@ def create_trip(request: Request, body: Trip):
             return {"id": existing["id"]}
         driver = connection.execute(
             f"""SELECT ({balance_sql('u.id')}) AS available FROM users u
-                WHERE u.id = ? AND u.role = 'driver' AND u.registration_status = 'active'""", (body.driver_id,)
+                WHERE u.id = ? AND u.role = 'driver' AND u.registration_status = 'active'
+                AND u.disabled_at IS NULL""", (body.driver_id,)
         ).fetchone()
         if driver is None:
             raise HTTPException(404, "Motorista não encontrado.")
